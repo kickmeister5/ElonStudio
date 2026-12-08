@@ -1,0 +1,34 @@
+name: Publish updater diagnostic
+on:
+  push:
+    paths:
+      - '.github/workflows/updater-diagnostic.yml'
+permissions:
+  contents: write
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build harmless Windows diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > diagnostic.go <<'EOF'
+          package main
+          import ("syscall"; "unsafe")
+          func main() {
+            msg, _ := syscall.UTF16PtrFromString("ElonStudio v0.1.2 - Guncelleme indirme testi basarili. Kurulum yapilmadi; hicbir proje dosyasi degistirilmedi.")
+            title, _ := syscall.UTF16PtrFromString("ElonStudio - Tanilama")
+            syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(msg)), uintptr(unsafe.Pointer(title)), 0x40)
+          }
+          EOF
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -H=windowsgui" -o ElonStudio-Setup.exe diagnostic.go
+          file ElonStudio-Setup.exe
+          sha256sum ElonStudio-Setup.exe
+      - name: Publish explicitly labelled diagnostic release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create v0.1.2 ElonStudio-Setup.exe --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "v0.1.2 - Guncelleme baglanti testi" --notes "Yalnizca guncelleme bildirimi ve indirme/butunluk kontrolu icin tanilama paketi. Gercek kurulum degildir. Dosyalari degistirmez, imzasizdir. Calistirmak gerekli degildir."
